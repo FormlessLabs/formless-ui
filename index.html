@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lock Strength</title>
+<meta name="claude:search" content="Project page for Lock Strength, an open-source password strength indicator that fills the border of a lock icon in four coloured steps as you type. Includes a live demo field, the lock at six sizes, install and usage code, options, theming and accessibility notes, with a light and dark mode toggle. Styled like a dark documentation site with glass cards.">
+<meta name="description" content="Lock Strength: a free, open-source password strength indicator drawn in the border of a lock icon. One file, no dependencies, light and dark.">
+<script>
+  // Set the theme before the page draws, so it never flashes the wrong one.
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('lock-strength-theme'); } catch (e) {}
+    if (t !== 'light' && t !== 'dark') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', t);
+  })();
+</script>
+<style>
+  /* Jura and DM Mono, Latin subset, served from this repository (SIL Open Font License, see fonts/). */
+  @font-face { font-family: 'Jura'; font-style: normal; font-weight: 300 700; font-display: swap; src: url(fonts/jura-latin-300-700.woff2) format('woff2'); }
+  @font-face { font-family: 'DM Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/dm-mono-latin-400.woff2) format('woff2'); }
+  @font-face { font-family: 'DM Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url(fonts/dm-mono-latin-500.woff2) format('woff2'); }
+
+  /* Colours: dark is the house theme; light is its daytime counterpart. */
+  :root, :root[data-theme=dark] {
+    color-scheme: dark;
+    --base: #0D0D0D; --bar: rgba(13,13,13,0.90);
+    --glass: rgba(30,30,30,0.60); --glass-hi: rgba(48,48,48,0.72);
+    --edge: rgba(255,255,255,0.12); --rule: rgba(255,255,255,0.08); --dash: rgba(255,255,255,0.30);
+    --shadow: 0 10px 30px rgba(0,0,0,0.50), inset 0 1px 0 rgba(255,255,255,0.07);
+    --text: #F2F2F2; --mute: #B3B3B3; --btn: #F2F2F2; --on-btn: #0D0D0D; --drawer: #141414; --pop: #1A1A1A;
+    --lock-track: #3A3B42; --lock-ink: #F2F2F2; --lock-paper: transparent;
+    --lock-weak: #FF4D5E; --lock-fair: #FF8A3D; --lock-good: #F5C02E; --lock-strong: #2CC46A;
+  }
+  :root[data-theme=light] {
+    color-scheme: light;
+    --base: #F2F2F2; --bar: rgba(242,242,242,0.90);
+    --glass: rgba(255,255,255,0.66); --glass-hi: rgba(255,255,255,0.94);
+    --edge: rgba(0,0,0,0.10); --rule: rgba(0,0,0,0.08); --dash: rgba(0,0,0,0.28);
+    --shadow: 0 10px 30px rgba(0,0,0,0.07), inset 0 1px 0 rgba(255,255,255,0.80);
+    --text: #0D0D0D; --mute: #4D4D4D; --btn: #0D0D0D; --on-btn: #F2F2F2; --drawer: #F7F7F7; --pop: #FFFFFF;
+    --lock-track: #DCDDE2; --lock-ink: #111111; --lock-paper: #FFFFFF;
+    --lock-weak: #FF4D5E; --lock-fair: #FF8A3D; --lock-good: #F5C02E; --lock-strong: #2CC46A;
+  }
+  :root {
+    --sans: 'Jura', -apple-system, system-ui, 'Segoe UI', sans-serif;
+    --mono: 'DM Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+    --top: 64px;
+    --gut-l: max(16px, env(safe-area-inset-left, 0px));
+    --gut-r: max(16px, env(safe-area-inset-right, 0px));
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: calc(var(--top) + 20px); }
+  body { margin: 0; background: var(--base); color: var(--text); font-family: var(--sans); font-size: 16.5px; font-weight: 500; line-height: 1.65; -webkit-font-smoothing: antialiased; overflow-x: clip; transition: background-color 200ms ease, color 200ms ease; }
+  a { color: var(--text); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+  b, strong { font-weight: 700; }
+  code { font-family: var(--mono); font-size: 0.82em; padding: 1px 6px; border-radius: 6px; background: var(--glass-hi); border: 1px solid var(--edge); overflow-wrap: anywhere; }
+  ::selection { background: var(--text); color: var(--base); }
+  .eyebrow { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--mute); font-weight: 400; }
+  [hidden] { display: none !important; }
+  .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .skip { position: absolute; left: -9999px; }
+  .skip:focus { left: 16px; top: 16px; z-index: 60; background: var(--btn); color: var(--on-btn); padding: 8px 12px; border-radius: 8px; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to the page</a>
+
+<style>
+  .topbar { position: sticky; top: 0; z-index: 20; height: var(--top); display: flex; align-items: center; gap: 14px; padding-left: var(--gut-l); padding-right: var(--gut-r); background: var(--bar); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-bottom: 1px solid var(--rule); }
+  .brand { display: inline-flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; flex-shrink: 0; }
+  .fl-icon { display: block; height: 26px; width: auto; }
+  .wm { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+  .wm span { font-weight: 500; color: var(--mute); }
+  .divider { width: 1px; height: 22px; background: var(--edge); flex-shrink: 0; }
+  .ptitle { font-size: 15px; font-weight: 700; white-space: nowrap; }
+  .tools { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .seg { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--glass-hi); border: 1px solid var(--edge); }
+  .seg button { height: 36px; display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--mute); font: 600 13px var(--sans); cursor: pointer; }
+  .seg button[aria-pressed=true] { background: var(--btn); color: var(--on-btn); }
+  .seg svg { width: 16px; height: 16px; flex: none; }
+  .btn { height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; border-radius: 12px; font: 700 14px var(--sans); text-decoration: none; cursor: pointer; white-space: nowrap; }
+  .btn.solid { background: var(--btn); color: var(--on-btn); border: 1px solid var(--btn); }
+  .btn.ghost { background: var(--glass-hi); color: var(--text); border: 1px solid var(--edge); }
+  .btn svg { width: 18px; height: 18px; flex: none; }
+  @media (max-width: 900px) { .divider, .ptitle { display: none; } }
+  @media (max-width: 560px) { .topbar { gap: 10px; } .tools .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .seg button { padding: 0 10px; } }
+</style>
+<header class="topbar">
+  <a class="brand" href="#demo" aria-label="Lock Strength by Formless Labs, top of the page"><svg class="fl-icon" viewBox="31.425 42.527 262.188 411.291" aria-hidden="true" focusable="false"><path fill="currentColor" d="M225.282,42.528c-23.319.113-43.861,11.965-56.024,29.95-3.219,4.76-10.259,4.76-13.478,0-12.163-17.984-32.704-29.837-56.023-29.95-37.127-.18-67.807,29.9-68.325,67.023-.53,37.998,30.113,68.966,67.988,68.966,23.435,0,44.098-11.857,56.324-29.898,3.254-4.803,10.296-4.803,13.55,0,12.226,18.041,32.889,29.898,56.324,29.898,37.875,0,68.517-30.968,67.988-68.964C293.089,72.429,262.409,42.349,225.282,42.528Z"></path><path fill="currentColor" d="M225.253,191.631c-23.337.123-43.889,12.003-56.041,30.018-3.234,4.794-10.277,4.727-13.527-.057-12.079-17.78-32.339-29.635-55.294-29.955-37.998-.53-68.966,30.113-68.966,67.988,0,23.435,11.857,44.098,29.898,56.323,4.803,3.255,4.803,10.297,0,13.551-18.041,12.226-29.898,32.889-29.898,56.324,0,37.875,30.967,68.517,68.964,67.988,37.124-.517,67.204-31.197,67.025-68.323-.113-23.32-11.965-43.862-29.95-56.025-4.763-3.22-4.812-10.23-.046-13.447,7.228-4.88,13.466-11.113,18.353-18.336,3.239-4.787,10.28-4.744,13.522.041,12.226,18.042,32.89,29.899,56.325,29.899,37.875,0,68.518-30.968,67.988-68.966C293.088,221.52,262.39,191.436,225.253,191.631Z"></path></svg><span class="wm">Formless <span>Labs</span></span></a>
+  <span class="divider" aria-hidden="true"></span>
+  <span class="ptitle">Lock Strength</span>
+  <div class="tools">
+    <div class="seg" role="group" aria-label="Colour theme">
+      <button type="button" data-theme-pick="light" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span class="lbl">Light</span></button>
+      <button type="button" data-theme-pick="dark" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg><span class="lbl">Dark</span></button>
+    </div>
+    <a class="btn ghost repo-link" href="#license" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.93.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg><span class="lbl">GitHub</span></a>
+  </div>
+</header>
+
+<main id="content" tabindex="-1">
+<style>
+  /* Variation B: the Live demo board as the hero. Title and controls, a Password card, then every size. */
+  .live { max-width: 1072px; margin: 0 auto; padding: clamp(28px, 5vw, 52px) var(--gut-r) 8px var(--gut-l); display: flex; flex-direction: column; gap: 24px; }
+  .live-head { width: min(100%, 820px); align-self: center; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px 24px; }
+  .live-head h2 { margin: 0; font-size: clamp(32px, 4.4vw, 44px); line-height: 1.05; font-weight: 700; letter-spacing: -0.025em; }
+  .live-head p { margin: 8px 0 0; font-size: 16px; color: var(--mute); }
+  .live-ctl { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; }
+  .live-ctl .btn { border-radius: 22px; }
+  .live-card { width: min(100%, 820px); align-self: center; display: flex; flex-direction: column; gap: 12px; padding: clamp(20px, 3vw, 30px) clamp(18px, 3vw, 32px) clamp(22px, 3vw, 32px); border-radius: 28px; background: var(--glass); border: 1px solid var(--edge); box-shadow: var(--shadow); }
+  .live-card .lbl2 { font-size: 14px; font-weight: 700; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .field { flex: 1; min-width: 0; display: flex; align-items: center; height: 62px; padding: 0 8px 0 20px; border-radius: 19px; background: var(--glass-hi); box-shadow: inset 0 0 0 1.5px var(--edge); }
+  .field:focus-within { box-shadow: inset 0 0 0 2px var(--text); }
+  .field input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: var(--text); font: 500 18px var(--mono); letter-spacing: 0.02em; }
+  .field input:focus { outline: none; }
+  .field input::placeholder { color: var(--mute); }
+  .eye { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 12px; background: transparent; color: var(--mute); cursor: pointer; }
+  .eye:hover { color: var(--text); }
+  .eye svg { width: 22px; height: 22px; }
+  .note { font-size: 13.5px; color: var(--mute); }
+  .sizes { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px 16px; padding-top: 6px; }
+  .sizes figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .sizes figcaption { font-family: var(--mono); font-size: 11.5px; color: var(--mute); }
+  .sizes .narrow { display: none; }
+  @media (max-width: 700px) { .sizes .xl { --lock-size: 140px !important; } .sizes { justify-content: center; } .sizes .wide { display: none; } .sizes .narrow { display: inline; } }
+  @media (max-width: 560px) { .live-ctl .btn { height: 40px; padding: 0 14px; } }
+</style>
+<section class="live" id="demo" aria-labelledby="live-title">
+  <div class="live-head">
+    <div><h2 id="live-title">Live demo</h2><p>The lock fills in 25% steps as you type, at every size.</p></div>
+    <div class="live-ctl">
+      <button class="btn solid" type="button" id="play">Pause</button>
+      <button class="btn ghost" type="button" id="restart">Restart</button>
+    </div>
+  </div>
+  <div class="live-card">
+    <label class="lbl2" for="demo-pw">Password</label>
+    <div class="row">
+      <div class="field">
+        <input id="demo-pw" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type a password">
+        <button class="eye" type="button" id="eye" aria-pressed="true" aria-label="Hide password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 12c2.3-4.4 5.5-6.6 9.5-6.6s7.2 2.2 9.5 6.6c-2.3 4.4-5.5 6.6-9.5 6.6S4.8 16.4 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/><path class="slash" d="M4 20 20 4" hidden/></svg></button>
+      </div>
+      <lock-strength for="demo-pw" size="56"></lock-strength>
+    </div>
+    <p class="note" id="demo-note">Click the field to try your own. Nothing you type leaves this page.</p>
+  </div>
+  <div class="live-card" id="sizes" aria-hidden="true">
+    <span class="lbl2">Sizes</span>
+    <div class="sizes">
+    <figure><lock-strength class="xl" for="demo-pw" size="200" announce="off"></lock-strength><figcaption><span class="wide">200 px</span><span class="narrow">140 px</span></figcaption></figure>
+    <figure><lock-strength for="demo-pw" size="120" announce="off"></lock-strength><figcaption>120 px</figcaption></figure>
+    <figure><lock-strength for="demo-pw" size="80" announce="off"></lock-strength><figcaption>80 px</figcaption></figure>
+    <figure><lock-strength for="demo-pw" size="56" announce="off"></lock-strength><figcaption>56 px</figcaption></figure>
+    <figure><lock-strength for="demo-pw" size="34" announce="off"></lock-strength><figcaption>34 px</figcaption></figure>
+    <figure><lock-strength for="demo-pw" size="24" announce="off"></lock-strength><figcaption>24 px</figcaption></figure>
+  </div>
+  </div>
+</section>
+
+<style>
+  .wrap { width: min(100% - 32px, 820px); margin: 0 auto; padding: 0 0 72px; display: flex; flex-direction: column; gap: 24px; }
+  .card { background: var(--glass); border: 1px solid var(--edge); box-shadow: var(--shadow); border-radius: 28px; padding: clamp(22px, 3.4vw, 32px); }
+  .intro { display: flex; flex-direction: column; gap: 14px; }
+  .intro h1 { margin: 0; font-size: clamp(30px, 4.2vw, 44px); line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; }
+  .intro h1 span { font-weight: 500; color: var(--mute); }
+  .intro p { margin: 0; font-size: 17px; line-height: 1.55; color: var(--mute); max-width: 62ch; }
+  .facts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { height: 28px; padding: 0 12px; border-radius: 999px; display: inline-flex; align-items: center; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; background: var(--glass-hi); border: 1px solid var(--edge); }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 4px; }
+  .actions .btn { border-radius: 22px; }
+  .four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .four div { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+  .four b { font-size: 15px; }
+  .four span { font-family: var(--mono); font-size: 11.5px; color: var(--mute); }
+  .use { display: flex; flex-direction: column; gap: 14px; }
+  .use h2, .four-h { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.015em; }
+  .use p { margin: 0; color: var(--mute); }
+  .code { border-radius: 18px; background: var(--glass-hi); border: 1px solid var(--edge); }
+  .code .bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--rule); }
+  .code pre { margin: 0; padding: 14px 16px 16px; overflow-x: auto; font: 400 13.5px/1.6 var(--mono); }
+  .code pre code { padding: 0; border: 0; background: none; font-size: inherit; }
+  .copy { height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--edge); background: var(--glass); color: var(--text); font: 600 13px var(--sans); cursor: pointer; }
+  @media (max-width: 560px) { .four { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 20px; } }
+</style>
+<div class="wrap">
+  <section class="card intro" id="overview" aria-labelledby="title">
+    <span class="eyebrow">Formless Labs · Open source</span>
+    <h1 id="title">Lock <span>Strength</span></h1>
+    <p>A password strength indicator that lives in the border of a lock icon. It fills in four steps as people type, with no text and no bar under the field.</p>
+    <div class="facts"><span class="pill">MIT licence</span><span class="pill">&lt;5 KB gzipped</span><span class="pill">No dependencies</span></div>
+    <div class="actions"><a class="btn solid" href="lock-strength.js" download>Download lock-strength.js</a><a class="btn ghost repo-link" href="#use" hidden>View on GitHub</a></div>
+  </section>
+
+  <section class="card" aria-labelledby="four-title">
+    <h2 class="four-h" id="four-title" style="margin-bottom: 18px">Four steps</h2>
+    <div class="four">
+      <div><lock-strength level="1" size="56" announce="off" aria-hidden="true"></lock-strength><b>Weak</b><span>25%</span></div>
+      <div><lock-strength level="2" size="56" announce="off" aria-hidden="true"></lock-strength><b>Fair</b><span>50%</span></div>
+      <div><lock-strength level="3" size="56" announce="off" aria-hidden="true"></lock-strength><b>Good</b><span>75%</span></div>
+      <div><lock-strength level="4" size="56" announce="off" aria-hidden="true"></lock-strength><b>Strong</b><span>100%</span></div>
+    </div>
+  </section>
+
+  <section class="card use" id="use" aria-labelledby="use-title">
+    <h2 id="use-title">Use it</h2>
+    <p>Add the file, then point the lock at your password field's <code>id</code>.</p>
+    <div class="code"><div class="bar"><span class="eyebrow">HTML</span><button class="copy" type="button">Copy</button></div><pre><code>&lt;input id="password" type="password" autocomplete="new-password"&gt;
+&lt;lock-strength for="password" size="56"&gt;&lt;/lock-strength&gt;
+
+&lt;script src="lock-strength.js" defer&gt;&lt;/script&gt;</code></pre></div>
+    <p>Options, colours, accessibility and how to plug in a stronger password checker are in the <a class="readme-link" href="README.md">README</a>.</p>
+  </section>
+</div>
+</main>
+
+<style>
+  footer.end { max-width: 1240px; margin: 0 auto; padding: 28px var(--gut-r) calc(40px + env(safe-area-inset-bottom, 0px)) var(--gut-l); border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: 14px; font-size: 13px; color: var(--mute); }
+  footer.end p { margin: 0; max-width: 760px; }
+  .aaa { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--mute); }
+  .brandrow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+</style>
+<footer class="end">
+  <p>Lock Strength 1.0.0, free and open source under the MIT licence. Designed by YuurinBee.</p>
+  <div class="brandrow"><span class="brand"><svg class="fl-icon" viewBox="31.425 42.527 262.188 411.291" aria-hidden="true" focusable="false"><path fill="currentColor" d="M225.282,42.528c-23.319.113-43.861,11.965-56.024,29.95-3.219,4.76-10.259,4.76-13.478,0-12.163-17.984-32.704-29.837-56.023-29.95-37.127-.18-67.807,29.9-68.325,67.023-.53,37.998,30.113,68.966,67.988,68.966,23.435,0,44.098-11.857,56.324-29.898,3.254-4.803,10.296-4.803,13.55,0,12.226,18.041,32.889,29.898,56.324,29.898,37.875,0,68.517-30.968,67.988-68.964C293.089,72.429,262.409,42.349,225.282,42.528Z"></path><path fill="currentColor" d="M225.253,191.631c-23.337.123-43.889,12.003-56.041,30.018-3.234,4.794-10.277,4.727-13.527-.057-12.079-17.78-32.339-29.635-55.294-29.955-37.998-.53-68.966,30.113-68.966,67.988,0,23.435,11.857,44.098,29.898,56.323,4.803,3.255,4.803,10.297,0,13.551-18.041,12.226-29.898,32.889-29.898,56.324,0,37.875,30.967,68.517,68.964,67.988,37.124-.517,67.204-31.197,67.025-68.323-.113-23.32-11.965-43.862-29.95-56.025-4.763-3.22-4.812-10.23-.046-13.447,7.228-4.88,13.466-11.113,18.353-18.336,3.239-4.787,10.28-4.744,13.522.041,12.226,18.042,32.89,29.899,56.325,29.899,37.875,0,68.518-30.968,67.988-68.966C293.088,221.52,262.39,191.436,225.253,191.631Z"></path></svg><span class="wm">Formless <span>Labs</span></span></span><span class="aaa">Analyze · Audit · Augment</span></div>
+</footer>
+<p class="sr" id="status" role="status" aria-live="polite"></p>
+
+<script src="lock-strength.js"></script>
+<script>
+{
+  // Your repository's address. Leave it empty and the GitHub button stays hidden.
+  const REPO = '';
+
+  const root = document.documentElement;
+  const status = document.getElementById('status');
+  const say = (text) => { status.textContent = ''; setTimeout(() => { status.textContent = text; }, 50); };
+
+  if (REPO) {
+    document.querySelectorAll('.repo-link').forEach((a) => { a.href = REPO; a.hidden = false; });
+    document.querySelectorAll('.readme-link').forEach((a) => { a.href = REPO.replace(/\/$/, '') + '#readme'; });
+  }
+
+  /* Theme: remember the choice; with none saved, follow the system */
+  const picks = document.querySelectorAll('[data-theme-pick]');
+  const paintTheme = () => {
+    const t = root.getAttribute('data-theme');
+    picks.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themePick === t)));
+    document.querySelectorAll('lock-strength').forEach((l) => l.setAttribute('theme', t));
+  };
+  picks.forEach((b) => b.addEventListener('click', () => {
+    root.setAttribute('data-theme', b.dataset.themePick);
+    try { localStorage.setItem('lock-strength-theme', b.dataset.themePick); } catch (e) {}
+    paintTheme();
+  }));
+  const systemLight = window.matchMedia('(prefers-color-scheme: light)');
+  const followSystem = () => {
+    let saved = null;
+    try { saved = localStorage.getItem('lock-strength-theme'); } catch (e) {}
+    if (saved) return;
+    root.setAttribute('data-theme', systemLight.matches ? 'light' : 'dark');
+    paintTheme();
+  };
+  if (systemLight.addEventListener) systemLight.addEventListener('change', followSystem);
+  paintTheme();
+
+  /* Copy: say "Copied" only when it really copied */
+  document.querySelectorAll('.code').forEach((box) => {
+    const btn = box.querySelector('.copy');
+    const pre = box.querySelector('pre');
+    btn.addEventListener('click', () => {
+      const done = () => { btn.textContent = 'Copied'; say('Code copied'); setTimeout(() => { btn.textContent = 'Copy'; }, 1600); };
+      const manual = () => {
+        const range = document.createRange(); range.selectNodeContents(pre);
+        const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+        btn.textContent = 'Press Ctrl+C'; say('Code selected. Press Control C, or Command C on a Mac, to copy it.');
+        setTimeout(() => { btn.textContent = 'Copy'; }, 2400);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pre.textContent).then(done, manual);
+      else manual();
+    });
+  });
+  /* Demo: types four passphrases on a loop until someone steers it */
+  const input = document.getElementById('demo-pw');
+  const play = document.getElementById('play');
+  const restart = document.getElementById('restart');
+  const eye = document.getElementById('eye');
+  const note = document.getElementById('demo-note');
+  const SCRIPT = ['sunny24', 'correct horse battery staple', 'Coffee#Mug7', 'T7#qz!Lp9w&2vR'];
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let word = 0, pos = 0, phase = 'type', timer = 0, playing = false, steered = false;
+
+  const setValue = (v) => { input.value = v; input.dispatchEvent(new Event('input', { bubbles: true })); };
+  const schedule = (ms) => { clearTimeout(timer); timer = setTimeout(step, ms); };
+  function step() {
+    if (!playing) return;
+    const chars = Array.from(SCRIPT[word]);
+    if (phase === 'type') {
+      pos++; setValue(chars.slice(0, pos).join(''));
+      if (pos >= chars.length) { phase = 'hold'; schedule(word === SCRIPT.length - 1 ? 2200 : 1300); }
+      else schedule(70 + Math.random() * 90);
+    } else if (phase === 'hold') { phase = 'erase'; schedule(40); }
+    else {
+      pos = Math.max(0, pos - 1); setValue(chars.slice(0, pos).join(''));
+      if (pos === 0) { phase = 'type'; word = (word + 1) % SCRIPT.length; schedule(600); }
+      else schedule(28);
+    }
+  }
+  const setPlaying = (on) => {
+    playing = on;
+    play.textContent = on ? 'Pause' : 'Play';
+    if (on) schedule(300); else clearTimeout(timer);
+  };
+  const fromStart = () => { word = 0; pos = 0; phase = 'type'; setValue(''); };
+  play.addEventListener('click', () => setPlaying(!playing));
+  restart.addEventListener('click', () => { steered = false; fromStart(); setPlaying(true); });
+
+  // Someone clicking or typing in the field takes over: the demo stops for good.
+  const takeOver = () => {
+    if (steered || !playing) return;
+    steered = true; setPlaying(false); fromStart();
+    note.textContent = 'Demo stopped. Type your own; every lock on the page follows. Nothing you type leaves this page.';
+  };
+  input.addEventListener('pointerdown', takeOver);
+  input.addEventListener('beforeinput', takeOver);
+
+  eye.addEventListener('click', () => {
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    eye.setAttribute('aria-pressed', String(show));
+    eye.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    eye.querySelector('.slash').hidden = show;
+  });
+
+  if (reduce) { setPlaying(false); note.textContent = 'Reduced motion is on, so the demo waits. Press Play, or type your own. Nothing you type leaves this page.'; }
+  else setPlaying(true);
+}
+</script>
+</body>
+</html>
